@@ -23,7 +23,7 @@ export default deployScript(
     await env.tx({
       account: deployer,
       to: diceGame.address,
-      value: parseEther("0.05"),
+      value: parseEther(process.env.DICE_FUND_ETH || "0.05"),
     });
 
     console.log("Deployed Dice Game Contract Address", diceGame.address);
