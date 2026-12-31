@@ -37,6 +37,19 @@ node .yarn/releases/yarn-4.18.1.cjs test
 - **DEX**: `withdraw` chuyển token trước, gửi ETH sau cùng. Nếu làm ngược lại, contract nhận ETH có thể gọi lại lúc bể đang lệch.
 - **Staking Oracle**: trung vị tính trên bản sao trong bộ nhớ, vì thứ tự báo giá trong storage được dùng khi phạt.
 
+## Bài đã submit
+
+Hồ sơ: https://speedrunethereum.com/builders/0xFc9B0D8BDD47775a0A0439104BCb9487737bccc2
+
+| Challenge | Demo | Contract |
+|---|---|---|
+| 0. Tokenization | [Vercel](https://sre-22120021-challenge-0-tokenizati.vercel.app) | [Etherscan](https://sepolia.etherscan.io/address/0x34663f22d045a9962c5fa9ea9cc63073b24c3902) |
+| 1. Crowdfunding | [Vercel](https://sre-22120021-challenge-1-crowdfundi.vercel.app) | [Etherscan](https://sepolia.etherscan.io/address/0x79e223680d0275fb56fbd420a2ce0d58bf520c29) |
+| 2. Token Vendor | [Vercel](https://sre-22120021-challenge-2-token-vend.vercel.app) | [Etherscan](https://sepolia.etherscan.io/address/0x65bc3cddc052e1363e4b5fb8b34fb3bcc46739a1) |
+| 3. Dice Game | [Vercel](https://sre-22120021-challenge-3-dice-game.vercel.app) | [Etherscan](https://sepolia.etherscan.io/address/0xe7cbe7b99f09b2ed0df5a62a59f2c22dda622c5e) |
+| 4. Build a DEX | [Vercel](https://sre-22120021-challenge-4-dex.vercel.app) | [Etherscan](https://sepolia.etherscan.io/address/0x7462fdfbe6ab5410a261ad53c8bb060eb5db0a3b) |
+| 5. Oracles | [Vercel](https://sre-22120021-challenge-5-oracles.vercel.app) | [Etherscan](https://sepolia.etherscan.io/address/0x3aff734a8911aae335499777e5d4094bb2d43874) |
+
 ## Triển khai lên Sepolia
 
 Cả sáu bài đã có trên Sepolia, địa chỉ từng contract ở [dia-chi-contract.md](dia-chi-contract.md).
