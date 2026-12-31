@@ -141,7 +141,25 @@ contract OptimisticOracle {
         string memory description,
         uint256 startTime,
         uint256 endTime
-    ) external payable returns (uint256) {}
+    ) external payable returns (uint256) {
+        if (msg.value == 0) revert InvalidValue();
+        if (startTime == 0) startTime = block.timestamp;
+        if (endTime == 0) endTime = startTime + MINIMUM_ASSERTION_WINDOW;
+        if (startTime < block.timestamp) revert InvalidTime();
+        if (endTime < startTime + MINIMUM_ASSERTION_WINDOW) revert InvalidTime();
+
+        uint256 assertionId = nextAssertionId++;
+        EventAssertion storage a = assertions[assertionId];
+        a.asserter = msg.sender;
+        a.reward = msg.value;
+        a.bond = msg.value * 2;
+        a.startTime = startTime;
+        a.endTime = endTime;
+        a.description = description;
+
+        emit EventAsserted(assertionId, msg.sender, description, msg.value);
+        return assertionId;
+    }
 
     /**
      * @notice Proposes the outcome (true or false) for an asserted event
@@ -150,7 +168,18 @@ contract OptimisticOracle {
      * @param assertionId The unique identifier of the assertion to propose an outcome for
      * @param outcome The proposed boolean outcome (true or false) for the event
      */
-    function proposeOutcome(uint256 assertionId, bool outcome) external payable {}
+    function proposeOutcome(uint256 assertionId, bool outcome) external payable {
+        EventAssertion storage a = assertions[assertionId];
+        if (a.asserter == address(0)) revert AssertionNotFound();
+        if (a.proposer != address(0)) revert AssertionProposed();
+        if (block.timestamp < a.startTime || block.timestamp > a.endTime) revert InvalidTime();
+        if (msg.value != a.bond) revert InvalidValue();
+
+        a.proposer = msg.sender;
+        a.proposedOutcome = outcome;
+        a.endTime = block.timestamp + DISPUTE_WINDOW; // từ đây endTime là hạn phản đối
+        emit OutcomeProposed(assertionId, msg.sender, outcome);
+    }
 
     /**
      * @notice Disputes a proposed outcome by bonding ETH
@@ -158,7 +187,16 @@ contract OptimisticOracle {
      *      and must be within the dispute window after proposal.
      * @param assertionId The unique identifier of the assertion to dispute
      */
-    function disputeOutcome(uint256 assertionId) external payable {}
+    function disputeOutcome(uint256 assertionId) external payable {
+        EventAssertion storage a = assertions[assertionId];
+        if (a.proposer == address(0)) revert NotProposedAssertion();
+        if (a.disputer != address(0)) revert ProposalDisputed();
+        if (block.timestamp > a.endTime) revert InvalidTime();
+        if (msg.value != a.bond) revert InvalidValue();
+
+        a.disputer = msg.sender;
+        emit OutcomeDisputed(assertionId, msg.sender);
+    }
 
     /**
      * @notice Claims reward for undisputed assertions after dispute window expires
@@ -166,7 +204,21 @@ contract OptimisticOracle {
      *      Can only be called after dispute window has passed without disputes.
      * @param assertionId The unique identifier of the assertion to claim rewards for
      */
-    function claimUndisputedReward(uint256 assertionId) external {}
+    function claimUndisputedReward(uint256 assertionId) external {
+        EventAssertion storage a = assertions[assertionId];
+        if (a.proposer == address(0)) revert NotProposedAssertion();
+        if (a.disputer != address(0)) revert ProposalDisputed();
+        if (block.timestamp <= a.endTime) revert InvalidTime();
+        if (a.claimed) revert AlreadyClaimed();
+
+        a.claimed = true;
+        a.resolvedOutcome = a.proposedOutcome;
+        a.winner = a.proposer;
+
+        uint256 amount = a.reward + a.bond;
+        _sendEth(a.proposer, amount);
+        emit RewardClaimed(assertionId, a.proposer, amount);
+    }
 
     /**
      * @notice Claims reward for disputed assertions after decider settlement
@@ -174,7 +226,20 @@ contract OptimisticOracle {
      *      Can only be called after decider has settled the dispute.
      * @param assertionId The unique identifier of the disputed assertion to claim rewards for
      */
-    function claimDisputedReward(uint256 assertionId) external {}
+    function claimDisputedReward(uint256 assertionId) external {
+        EventAssertion storage a = assertions[assertionId];
+        if (a.proposer == address(0)) revert NotProposedAssertion();
+        if (a.disputer == address(0)) revert NotDisputedAssertion();
+        if (a.winner == address(0)) revert AwaitingDecider();
+        if (a.claimed) revert AlreadyClaimed();
+
+        a.claimed = true;
+        // Tiền cọc của bên thua trả công cho decider
+        _sendEth(decider, a.bond);
+        uint256 amount = a.reward + a.bond;
+        _sendEth(a.winner, amount);
+        emit RewardClaimed(assertionId, a.winner, amount);
+    }
 
     /**
      * @notice Claims refund for assertions that receive no proposals before deadline
@@ -182,7 +247,17 @@ contract OptimisticOracle {
      *      Can only be called after assertion deadline has passed without any proposals.
      * @param assertionId The unique identifier of the expired assertion to claim refund for
      */
-    function claimRefund(uint256 assertionId) external {}
+    function claimRefund(uint256 assertionId) external {
+        EventAssertion storage a = assertions[assertionId];
+        if (a.asserter == address(0)) revert AssertionNotFound();
+        if (a.proposer != address(0)) revert AssertionProposed();
+        if (block.timestamp <= a.endTime) revert InvalidTime();
+        if (a.claimed) revert AlreadyClaimed();
+
+        a.claimed = true;
+        _sendEth(a.asserter, a.reward);
+        emit RefundClaimed(assertionId, a.asserter, a.reward);
+    }
 
     /**
      * @notice Resolves disputed assertions by determining the correct outcome (only decider)
@@ -190,7 +265,16 @@ contract OptimisticOracle {
      * @param assertionId The unique identifier of the disputed assertion to settle
      * @param resolvedOutcome The decider's determination of the true outcome
      */
-    function settleAssertion(uint256 assertionId, bool resolvedOutcome) external onlyDecider {}
+    function settleAssertion(uint256 assertionId, bool resolvedOutcome) external onlyDecider {
+        EventAssertion storage a = assertions[assertionId];
+        if (a.proposer == address(0)) revert NotProposedAssertion();
+        if (a.disputer == address(0)) revert NotDisputedAssertion();
+        if (a.winner != address(0)) revert AlreadySettled();
+
+        a.resolvedOutcome = resolvedOutcome;
+        a.winner = resolvedOutcome == a.proposedOutcome ? a.proposer : a.disputer;
+        emit AssertionSettled(assertionId, resolvedOutcome, a.winner);
+    }
 
     /**
      * @notice Returns the current state of an assertion based on its lifecycle stage
@@ -198,7 +282,16 @@ contract OptimisticOracle {
      * @param assertionId The unique identifier of the assertion to check state for
      * @return The current State enum value representing the assertion's status
      */
-    function getState(uint256 assertionId) external view returns (State) {}
+    function getState(uint256 assertionId) external view returns (State) {
+        EventAssertion storage a = assertions[assertionId];
+        if (a.asserter == address(0)) return State.Invalid;
+        if (a.winner != address(0)) return State.Settled;
+        if (a.disputer != address(0)) return State.Disputed;
+
+        bool ended = block.timestamp > a.endTime;
+        if (a.proposer == address(0)) return ended ? State.Expired : State.Asserted;
+        return ended ? State.Settled : State.Proposed;
+    }
 
     /**
      * @notice Returns the final resolved outcome of a settled assertion
@@ -207,5 +300,21 @@ contract OptimisticOracle {
      * @param assertionId The unique identifier of the assertion to get resolution for
      * @return The final boolean outcome of the assertion
      */
-    function getResolution(uint256 assertionId) external view returns (bool) {}
+    function getResolution(uint256 assertionId) external view returns (bool) {
+        EventAssertion storage a = assertions[assertionId];
+        if (a.asserter == address(0)) revert AssertionNotFound();
+        if (a.proposer == address(0)) revert NotProposedAssertion();
+
+        if (a.disputer == address(0)) {
+            if (block.timestamp <= a.endTime) revert InvalidTime();
+            return a.proposedOutcome;
+        }
+        if (a.winner == address(0)) revert AwaitingDecider();
+        return a.resolvedOutcome;
+    }
+
+    function _sendEth(address to, uint256 amount) internal {
+        (bool sent, ) = to.call{ value: amount }("");
+        if (!sent) revert TransferFailed();
+    }
 }
