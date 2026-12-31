@@ -45,6 +45,14 @@ if ($Buoc -eq "xac-minh") {
     # Khóa miễn phí, tạo tại https://etherscan.io/myapikey. Gõ ẩn, chỉ giữ trong cửa sổ này.
     $khoa = Read-Host "Khóa API Etherscan của bạn" -AsSecureString
     $env:ETHERSCAN_API_KEY = [Net.NetworkCredential]::new("", $khoa).Password.Trim()
+    # Khóa mới tạo có thể cần vài phút mới có hiệu lực
+    foreach ($lan in 1..20) {
+        $tl = Invoke-RestMethod "https://api.etherscan.io/v2/api?chainid=11155111&module=account&action=balance&address=0x0000000000000000000000000000000000000000&apikey=$env:ETHERSCAN_API_KEY"
+        if ($tl.status -eq "1") { Write-Host "Khóa hợp lệ." -ForegroundColor Green; break }
+        Write-Host "Lần ${lan}: $($tl.result)"
+        if ($lan -eq 20) { throw "Etherscan không nhận khóa này. Kiểm tra lại khóa tại https://etherscan.io/myapikey" }
+        Start-Sleep 15
+    }
 }
 
 $hong = @()
