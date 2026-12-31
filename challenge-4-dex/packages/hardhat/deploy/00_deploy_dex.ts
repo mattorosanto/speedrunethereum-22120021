@@ -10,7 +10,7 @@ import { artifacts, deployScript } from "../rocketh/deploy.js";
  * with `yarn generate`, fund it, and check its balance with `yarn account`.
  */
 export default deployScript(
-  async ({ deploy, execute, namedAccounts }) => {
+  async ({ deploy, execute, namedAccounts, name }) => {
     const { deployer } = namedAccounts;
 
     const balloons = await deploy("Balloons", {
@@ -25,16 +25,25 @@ export default deployScript(
       args: [balloons.address],
     });
 
-    // // CHECKPOINT 2: Replace with your front-end address to get 10 balloons on deploy.
-    // // Default is the Hardhat test account #1 — works out-of-the-box on local.
-    // const frontendAddress = "YOUR_FRONTEND_ADDRESS";
-    // await execute(balloons, { functionName: "transfer", args: [frontendAddress, parseEther("10")], account: deployer });
+    // Gửi 10 BAL cho ví dùng trên giao diện, đặt trong packages/hardhat/.env.
+    // Mặc định là tài khoản thử số 1 của Hardhat, chỉ dùng khi chạy trên máy.
+    const isLocal = name === "default" || name === "localhost";
+    const frontendAddress =
+      process.env.FRONTEND_ADDRESS || (isLocal ? "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" : deployer);
+    if (frontendAddress !== deployer) {
+      await execute(balloons, {
+        functionName: "transfer",
+        args: [frontendAddress as `0x${string}`, parseEther("10")],
+        account: deployer,
+      });
+    }
 
-    // // CHECKPOINT 3: Uncomment to init DEX on deploy:
-    // console.log("Approving DEX (" + dex.address + ") to take Balloons from main account...");
-    // await execute(balloons, { functionName: "approve", args: [dex.address, parseEther("100")], account: deployer });
-    // console.log("INIT exchange...");
-    // await execute(dex, { functionName: "init", args: [parseEther("5")], value: parseEther("5"), account: deployer });
+    // Mở bể với tỷ lệ 1 ETH : 1 BAL. Trên testnet giảm DEX_INIT_ETH cho vừa số ETH đang có.
+    const initAmount = parseEther(process.env.DEX_INIT_ETH || "5");
+    console.log("Approving DEX (" + dex.address + ") to take Balloons from main account...");
+    await execute(balloons, { functionName: "approve", args: [dex.address, initAmount], account: deployer });
+    console.log("INIT exchange...");
+    await execute(dex, { functionName: "init", args: [initAmount], value: initAmount, account: deployer });
   },
   // Tags are useful if you have multiple deploy files and only want to run one of them.
   // e.g. yarn deploy --tags DEX
