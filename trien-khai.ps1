@@ -1,8 +1,8 @@
 ﻿# Đưa sáu challenge lên Sepolia và Vercel. Chạy lần lượt từng bước:
-#   -Buoc tao-vi, trien-khai, xac-minh, giao-dien, dia-chi
+#   -Buoc tao-vi, trien-khai (hoặc trien-khai-not), xac-minh, dang-nhap-vercel, giao-dien, dia-chi
 # Thêm -Bai 3 để chỉ làm một bài. Mật khẩu do bạn tự gõ khi Hardhat hỏi, script không đọc hay lưu.
 param(
-    [Parameter(Mandatory)][ValidateSet("tao-vi", "xem-vi", "trien-khai", "xac-minh", "giao-dien", "dia-chi")][string]$Buoc,
+    [Parameter(Mandatory)][ValidateSet("tao-vi", "xem-vi", "trien-khai", "trien-khai-not", "xac-minh", "dang-nhap-vercel", "giao-dien", "dia-chi")][string]$Buoc,
     [ValidateRange(0, 5)][int[]]$Bai = 0..5
 )
 $ErrorActionPreference = "Stop"
@@ -30,13 +30,22 @@ function Write-AddressList {
 
 if ($Buoc -eq "tao-vi") { Invoke-ProjectYarn (Get-ChallengeDir 0) @("generate"); exit $MaThoat }
 if ($Buoc -eq "xem-vi") { Invoke-ProjectYarn (Get-ChallengeDir 0) @("account"); exit $MaThoat }
+if ($Buoc -eq "dang-nhap-vercel") { Invoke-ProjectYarn (Get-ChallengeDir 0) @("vercel:login"); exit $MaThoat }
 if ($Buoc -eq "dia-chi") { Write-AddressList; exit 0 }
+if ($Buoc -eq "trien-khai-not") {
+    Invoke-ProjectYarn (Get-ChallengeDir 0) @("workspace", "@se-2/hardhat", "exec", "tsx", "$PSScriptRoot/trien-khai-not.mts")
+    $ma = $MaThoat; Write-AddressList; exit $ma
+}
 
 if ($Buoc -eq "trien-khai") {
     $vi = Read-Host "Địa chỉ ví MetaMask của bạn (0x..., chỉ địa chỉ công khai)"
     if ($vi -notmatch "^0x[0-9a-fA-F]{40}$") { throw "Địa chỉ phải có dạng 0x và 40 ký tự. Tuyệt đối không dán khóa riêng." }
 }
-if ($Buoc -eq "giao-dien") { Invoke-ProjectYarn (Get-ChallengeDir $Bai[0]) @("vercel:login") }
+if ($Buoc -eq "xac-minh") {
+    # Khóa miễn phí, tạo tại https://etherscan.io/myapikey. Gõ ẩn, chỉ giữ trong cửa sổ này.
+    $khoa = Read-Host "Khóa API Etherscan của bạn" -AsSecureString
+    $env:ETHERSCAN_API_KEY = [Net.NetworkCredential]::new("", $khoa).Password.Trim()
+}
 
 $hong = @()
 foreach ($so in $Bai) {
@@ -46,10 +55,10 @@ foreach ($so in $Bai) {
         "trien-khai" {
             # Lượng ETH thử nghiệm nhỏ để một lần xin faucet là đủ
             [IO.File]::WriteAllText("$d/packages/hardhat/.env", "FRONTEND_ADDRESS=$vi`nDICE_FUND_ETH=0.01`nDEX_INIT_ETH=0.01`n")
-            Invoke-ProjectYarn $d @("deploy", "--network", "sepolia")
+            Invoke-ProjectYarn $d @("deploy", "--network", "sepolia", "--skip-prompts")
         }
         "xac-minh" { Invoke-ProjectYarn $d @("verify", "--network", "sepolia") }
-        "giao-dien" { Invoke-ProjectYarn $d @("vercel", "--prod") }
+        "giao-dien" { Invoke-ProjectYarn $d @("vercel", "--prod", "--yes", "--project", "sre-22120021-$(Split-Path $d -Leaf)") }
     }
     if ($MaThoat -ne 0) { $hong += $so }
 }

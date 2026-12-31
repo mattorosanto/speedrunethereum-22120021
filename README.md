@@ -39,4 +39,8 @@ node .yarn/releases/yarn-4.18.1.cjs test
 
 ## Triển khai lên Sepolia
 
-`trien-khai.ps1` chạy lần lượt cả sáu bài. Khóa ví nằm trong kho mã hóa của Hardhat ở ngoài repo này.
+Cả sáu bài đã có trên Sepolia, địa chỉ từng contract ở [dia-chi-contract.md](dia-chi-contract.md).
+
+- `trien-khai.ps1` chạy lần lượt các bước. Khóa ví nằm trong kho mã hóa của Hardhat ở ngoài repo này.
+- `trien-khai-not.mts` chạy nốt những bài chưa có trên Sepolia.
+- `xac-minh.mjs` đăng mã nguồn contract lên Sourcify.
